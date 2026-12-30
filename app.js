@@ -110,6 +110,7 @@ function makeLocalRoom(code, totalTurns) {
     phase: "lobby",
     assignments: {},
     peeked: {},
+    pendingGuess: null,
     lastResult: null,
     history: [],
     players: {
@@ -292,6 +293,7 @@ async function dealChits() {
     phase: "peek",
     assignments,
     peeked: {},
+    pendingGuess: null,
     lastResult: null
   });
 }
@@ -317,10 +319,30 @@ function populateGuessSelects(players, assignments) {
 
 async function submitGuess() {
   const room = local.roomData;
-  if (!room) return;
+  if (!room || room.phase !== "guess") return;
+
+  const players = orderedPlayers(room);
+  const assignments = room.assignments || {};
+  const wazirUid = players.find((p) => assignments[p.uid]?.id === "wazir")?.uid;
+  if (local.uid !== wazirUid) return;
+
   const guessedChor = el.chorSelect.value;
   const guessedSipahi = el.sipahiSelect.value;
-  if (!guessedChor || !guessedSipahi || guessedChor === guessedSipahi) return;
+  if (!guessedChor || !guessedSipahi || guessedChor === guessedSipahi) {
+    alert("Choose one player as Chor and the other as Sipahi.");
+    return;
+  }
+
+  await saveRoom({
+    ...room,
+    phase: "pending_reveal",
+    pendingGuess: { chorUid: guessedChor, sipahiUid: guessedSipahi, byUid: local.uid }
+  });
+}
+
+async function revealFinalValues() {
+  const room = local.roomData;
+  if (!room || !isHost(room) || !room.pendingGuess) return;
 
   const players = orderedPlayers(room);
   const assignments = room.assignments || {};
@@ -330,7 +352,9 @@ async function submitGuess() {
   const cUid = byRole("chor");
   const sUid = byRole("sipahi");
 
+  const { chorUid: guessedChor, sipahiUid: guessedSipahi } = room.pendingGuess;
   const correct = guessedChor === cUid && guessedSipahi === sUid;
+
   const nextPlayers = { ...(room.players || {}) };
   players.forEach((p) => {
     let delta = assignments[p.uid]?.pts ?? 0;
@@ -344,13 +368,14 @@ async function submitGuess() {
   const turnNum = room.turn || 1;
   const totalTurns = room.totalTurns || 5;
   const summary = correct
-    ? `${nextPlayers[wUid]?.name || "Wazir"} guessed right. Base points kept.`
-    : `Wrong! ${nextPlayers[wUid]?.name || "Wazir"} forfeits 500 to ${nextPlayers[cUid]?.name || "Chor"}.`;
+    ? `${nextPlayers[wUid]?.name || "Wazir"} identified Chor & Sipahi correctly. Base points kept.`
+    : `Wrong guess! ${nextPlayers[wUid]?.name || "Wazir"} forfeits 500 pts to ${nextPlayers[cUid]?.name || "Chor"}.`;
 
   await saveRoom({
     ...room,
     phase: turnNum >= totalTurns ? "done" : "reveal",
     players: nextPlayers,
+    pendingGuess: null,
     lastResult: { correct, summary },
     history: [
       {
@@ -392,18 +417,18 @@ function renderRoom(room) {
     .map((p) => {
       const role = assignments[p.uid];
       const open = revealAll || (room.phase === "peek" && p.uid === local.uid && local.peekSelf);
-      let val = "Waiting";
+      let val = "Folded chit";
       if (role) {
-        if (open) val = `${role.label} · ${role.pts}`;
-        else if (p.uid === local.uid && room.phase === "peek") val = "Tap to peek mine";
-        else val = room.peeked?.[p.uid] ? "Peeked" : "Hidden";
+        if (open) val = `${role.label} · ${role.pts} pts`;
+        else if (p.uid === local.uid && room.phase === "peek") val = "Tap to unfold";
+        else val = room.peeked?.[p.uid] ? "Unfolded" : "Folded chit";
       }
-      return `<button type="button" class="chit-tile ${open ? "open" : ""}" data-uid="${p.uid}">
+      return `<button type="button" class="paper-chit ${open ? "open" : ""}" data-uid="${p.uid}">
         <span class="chit-who">${p.name}</span><span class="chit-val">${val}</span></button>`;
     })
     .join("");
 
-  el.chitGrid.querySelectorAll(".chit-tile").forEach((btn) => {
+  el.chitGrid.querySelectorAll(".paper-chit").forEach((btn) => {
     btn.onclick = () => {
       if (room.phase === "peek" && btn.dataset.uid === local.uid) markPeeked();
     };
@@ -416,8 +441,9 @@ function renderRoom(room) {
     el.roundBanner.classList.add("hidden");
   }
 
-  const wazir = players.find((p) => assignments[p.uid]?.id === "wazir");
   const badshah = players.find((p) => assignments[p.uid]?.id === "badshah");
+  const wazir = players.find((p) => assignments[p.uid]?.id === "wazir");
+  const isBadshah = badshah?.uid === local.uid;
   const isWazir = wazir?.uid === local.uid;
 
   el.guessPanel.classList.add("hidden");
@@ -433,32 +459,45 @@ function renderRoom(room) {
   } else if (room.phase === "peek") {
     const count = Object.keys(room.peeked || {}).length;
     el.stageBadge.textContent = "PEEK";
-    el.stageTitle.textContent = "Private Chit Draw";
-    el.stageDesc.textContent = `Tap your chit to peek (${count}/4 ready).`;
-    el.primaryActionBtn.textContent = host ? "Badshah Calls Wazir" : "Waiting for Host";
+    el.stageTitle.textContent = "Unfold Your Chit";
+    el.stageDesc.textContent = `Tap your paper chit to peek (${count}/4 ready).`;
+    el.primaryActionBtn.textContent = host ? "Move to Badshah Call" : "Waiting for Host";
     el.primaryActionBtn.disabled = !host || count < 4;
     el.primaryActionBtn.onclick = () => saveRoom({ ...room, phase: "call" });
   } else if (room.phase === "call") {
     el.stageBadge.textContent = "CALL";
-    el.stageTitle.textContent = `${badshah?.name || "Badshah"}: Who is Wazir?`;
-    el.stageDesc.textContent = `${wazir?.name || "Wazir"} raises hand. Sipahi may bluff.`;
-    el.primaryActionBtn.textContent = "Open Wazir Guess";
-    el.primaryActionBtn.disabled = !host && !isWazir;
+    el.stageTitle.textContent = `${badshah?.name || "Badshah"}: Call Your Wazir`;
+    el.stageDesc.textContent = isBadshah
+      ? "You are Badshah. Call your Wazir to begin identification."
+      : `Only ${badshah?.name || "Badshah"} can call Wazir.`;
+    el.primaryActionBtn.textContent = isBadshah ? "Call Wazir" : `Waiting for ${badshah?.name || "Badshah"}`;
+    el.primaryActionBtn.disabled = !isBadshah;
     el.primaryActionBtn.onclick = () => saveRoom({ ...room, phase: "guess" });
   } else if (room.phase === "guess") {
     el.stageBadge.textContent = "GUESS";
-    el.stageTitle.textContent = `${wazir?.name || "Wazir"}'s Verdict`;
-    el.stageDesc.textContent = isWazir || host ? "Pick Chor and Sipahi." : "Waiting for Wazir.";
-    if (isWazir || host) {
+    el.stageTitle.textContent = `Ask ${wazir?.name || "Wazir"} to Select Chor`;
+    el.stageDesc.textContent = isWazir
+      ? "You are Wazir. Select who is Chor and who is Sipahi."
+      : `Only ${wazir?.name || "Wazir"} can select Chor and Sipahi.`;
+    if (isWazir) {
       populateGuessSelects(players, assignments);
       el.guessPanel.classList.remove("hidden");
     }
-    el.primaryActionBtn.textContent = "Waiting for Guess...";
+    el.primaryActionBtn.textContent = `Waiting for ${wazir?.name || "Wazir"}...`;
     el.primaryActionBtn.disabled = true;
+  } else if (room.phase === "pending_reveal") {
+    el.stageBadge.textContent = "REVEAL";
+    el.stageTitle.textContent = "Wazir Choice Locked";
+    el.stageDesc.textContent = host
+      ? "All choices are in. Reveal the final values and update scores."
+      : "Waiting for Host to reveal final values.";
+    el.primaryActionBtn.textContent = host ? "Reveal Final Values" : "Waiting for Host";
+    el.primaryActionBtn.disabled = !host;
+    el.primaryActionBtn.onclick = revealFinalValues;
   } else if (room.phase === "reveal") {
     el.stageBadge.textContent = "RESULT";
     el.stageTitle.textContent = `Turn ${room.turn} Complete`;
-    el.stageDesc.textContent = "Roles revealed and scores updated.";
+    el.stageDesc.textContent = "Final values revealed and scores updated.";
     el.primaryActionBtn.textContent = host ? `Deal Turn ${room.turn + 1}` : "Waiting for Host";
     el.primaryActionBtn.disabled = !host;
     el.primaryActionBtn.onclick = dealChits;
@@ -474,7 +513,16 @@ function renderRoom(room) {
       players.forEach((p) => {
         resetPlayers[p.uid] = { ...p, score: 0 };
       });
-      saveRoom({ ...room, phase: "lobby", turn: 0, assignments: {}, peeked: {}, lastResult: null, players: resetPlayers });
+      saveRoom({
+        ...room,
+        phase: "lobby",
+        turn: 0,
+        assignments: {},
+        peeked: {},
+        pendingGuess: null,
+        lastResult: null,
+        players: resetPlayers
+      });
     };
   }
 
