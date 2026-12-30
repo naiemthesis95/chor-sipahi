@@ -19,33 +19,63 @@
       <button id="leave-btn" class="btn btn-outline hidden" type="button">Leave</button>
     </header>
 
+    <!-- Initial Screen: Name + Host Room + Join Room only -->
     <section id="lobby-screen" class="panel lobby-panel">
-      <div class="code-box">
-        <span class="code-label">ROOM CODE</span>
-        <div class="code-row">
-          <strong id="generated-code" class="code-value">------</strong>
-          <button id="regen-code-btn" class="btn btn-outline btn-sm" type="button">New Code</button>
-        </div>
-      </div>
+      <label class="name-field">
+        Your Name
+        <input
+          id="player-name-input"
+          type="text"
+          maxlength="16"
+          placeholder="Enter your name"
+          autocomplete="nickname"
+        />
+      </label>
 
       <div class="lobby-actions">
         <button id="host-room-btn" class="btn btn-solid" type="button">Host Room</button>
         <button id="join-room-btn" class="btn btn-outline" type="button">Join Room</button>
       </div>
 
-      <div id="join-drawer" class="join-drawer hidden">
-        <input
-          id="join-code-input"
-          type="text"
-          maxlength="6"
-          placeholder="Enter 6-char code"
-          autocomplete="off"
-        />
-        <button id="confirm-join-btn" class="btn btn-solid" type="button">Enter</button>
+      <!-- Shown only after clicking Host Room -->
+      <div id="host-setup-box" class="sub-box hidden">
+        <div class="code-row">
+          <div>
+            <span class="code-label">GENERATED CODE</span>
+            <strong id="generated-code" class="code-value">------</strong>
+          </div>
+          <button id="regen-code-btn" class="btn btn-outline btn-sm" type="button">New Code</button>
+        </div>
+
+        <label class="turns-field">
+          Total Turns
+          <input id="host-turns-input" type="number" min="1" max="30" value="5" />
+        </label>
+
+        <button id="create-room-btn" class="btn btn-solid full" type="button">
+          Create &amp; Enter Room
+        </button>
       </div>
+
+      <!-- Shown only after clicking Join Room -->
+      <div id="join-drawer" class="sub-box hidden">
+        <label class="code-field">
+          Room Code
+          <input
+            id="join-code-input"
+            type="text"
+            maxlength="6"
+            placeholder="Enter 6-char code"
+            autocomplete="off"
+          />
+        </label>
+        <button id="confirm-join-btn" class="btn btn-solid full" type="button">Enter Room</button>
+      </div>
+
       <p id="lobby-status" class="muted"></p>
     </section>
 
+    <!-- Room Screen -->
     <section id="room-screen" class="room-stack hidden">
       <div class="panel room-meta">
         <div>

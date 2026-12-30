@@ -21,10 +21,14 @@ const ROLES = [
 
 const el = {
   headerSub: document.getElementById("header-sub"),
-  generatedCode: document.getElementById("generated-code"),
-  regenCodeBtn: document.getElementById("regen-code-btn"),
+  playerNameInput: document.getElementById("player-name-input"),
   hostRoomBtn: document.getElementById("host-room-btn"),
   joinRoomBtn: document.getElementById("join-room-btn"),
+  hostSetupBox: document.getElementById("host-setup-box"),
+  generatedCode: document.getElementById("generated-code"),
+  regenCodeBtn: document.getElementById("regen-code-btn"),
+  hostTurnsInput: document.getElementById("host-turns-input"),
+  createRoomBtn: document.getElementById("create-room-btn"),
   joinDrawer: document.getElementById("join-drawer"),
   joinCodeInput: document.getElementById("join-code-input"),
   confirmJoinBtn: document.getElementById("confirm-join-btn"),
@@ -79,6 +83,11 @@ function shuffle(arr) {
   return copy;
 }
 
+function getPlayerName(fallback = "Player 1") {
+  const typed = (el.playerNameInput.value || "").trim();
+  return typed || fallback;
+}
+
 function setLobbyStatus(msg) {
   el.lobbyStatus.textContent = msg || "";
 }
@@ -93,10 +102,10 @@ function isHost(room) {
   return Boolean(room && room.hostUid === local.uid);
 }
 
-function makeLocalRoom(code) {
+function makeLocalRoom(code, totalTurns) {
   return {
     hostUid: local.uid,
-    totalTurns: Math.max(1, Math.min(30, Number(el.roomTurns.value) || 5)),
+    totalTurns,
     turn: 0,
     phase: "lobby",
     assignments: {},
@@ -104,7 +113,7 @@ function makeLocalRoom(code) {
     lastResult: null,
     history: [],
     players: {
-      [local.uid]: { name: "Host", seat: 0, score: 0 },
+      [local.uid]: { name: getPlayerName("Host"), seat: 0, score: 0 },
       p2: { name: "Player 2", seat: 1, score: 0 },
       p3: { name: "Player 3", seat: 2, score: 0 },
       p4: { name: "Player 4", seat: 3, score: 0 }
@@ -120,9 +129,35 @@ async function saveRoom(nextRoom) {
   }
 }
 
-async function hostRoom() {
+function openHostSetup() {
+  if (!getPlayerName("")) {
+    setLobbyStatus("Please enter your name first.");
+    el.playerNameInput.focus();
+    return;
+  }
+  setLobbyStatus("");
+  el.joinDrawer.classList.add("hidden");
+  el.generatedCode.textContent = randomCode();
+  el.hostSetupBox.classList.remove("hidden");
+}
+
+function openJoinDrawer() {
+  if (!getPlayerName("")) {
+    setLobbyStatus("Please enter your name first.");
+    el.playerNameInput.focus();
+    return;
+  }
+  setLobbyStatus("");
+  el.hostSetupBox.classList.add("hidden");
+  el.joinDrawer.classList.remove("hidden");
+  el.joinCodeInput.focus();
+}
+
+async function createAndHostRoom() {
+  const name = getPlayerName("Host");
   const code = el.generatedCode.textContent.trim();
-  const initialRoom = makeLocalRoom(code);
+  const totalTurns = Math.max(1, Math.min(30, Number(el.hostTurnsInput.value) || 5));
+  const initialRoom = makeLocalRoom(code, totalTurns);
 
   if (onlineReady && db) {
     try {
@@ -132,7 +167,10 @@ async function hostRoom() {
         setLobbyStatus("Code already in use. Tap New Code.");
         return;
       }
-      const onlineRoom = { ...initialRoom, players: { [local.uid]: { name: "Host", seat: 0, score: 0 } } };
+      const onlineRoom = {
+        ...initialRoom,
+        players: { [local.uid]: { name, seat: 0, score: 0 } }
+      };
       await ref.set(onlineRoom);
       attachRoom(code, ref, onlineRoom);
       return;
@@ -145,7 +183,11 @@ async function hostRoom() {
 
 async function joinRoom(rawCode) {
   const code = rawCode.trim().toUpperCase();
-  if (!code) return;
+  if (!code) {
+    setLobbyStatus("Enter a 6-character room code.");
+    return;
+  }
+  const name = getPlayerName("Guest");
 
   if (onlineReady && db) {
     try {
@@ -164,7 +206,7 @@ async function joinRoom(rawCode) {
         return;
       }
       const seat = existing ? existing.seat : count;
-      const seatData = { name: existing?.name || `Player ${seat + 1}`, seat, score: existing?.score ?? 0 };
+      const seatData = { name, seat, score: existing?.score ?? 0 };
       await ref.child(`players/${local.uid}`).set(seatData);
       attachRoom(code, ref, { ...room, players: { ...players, [local.uid]: seatData } });
       return;
@@ -173,7 +215,9 @@ async function joinRoom(rawCode) {
       return;
     }
   }
-  attachRoom(code, null, makeLocalRoom(code));
+  const localRoom = makeLocalRoom(code, 5);
+  localRoom.players[local.uid] = { name, seat: 0, score: 0 };
+  attachRoom(code, null, localRoom);
 }
 
 function attachRoom(code, ref, initialData) {
@@ -221,9 +265,10 @@ async function leaveRoom() {
   if (ref) await ref.child(`players/${local.uid}`).remove().catch(() => {});
   el.roomScreen.classList.add("hidden");
   el.leaveBtn.classList.add("hidden");
+  el.hostSetupBox.classList.add("hidden");
   el.joinDrawer.classList.add("hidden");
   el.lobbyScreen.classList.remove("hidden");
-  el.generatedCode.textContent = randomCode();
+  setLobbyStatus("");
 }
 
 async function dealChits() {
@@ -235,7 +280,9 @@ async function dealChits() {
   const totalTurns = Math.max(1, Math.min(30, Number(el.roomTurns.value) || room.totalTurns || 5));
   const shuffled = shuffle(ROLES);
   const assignments = {};
-  players.forEach((p, i) => { assignments[p.uid] = shuffled[i]; });
+  players.forEach((p, i) => {
+    assignments[p.uid] = shuffled[i];
+  });
 
   local.peekSelf = false;
   await saveRoom({
@@ -331,26 +378,30 @@ function renderRoom(room) {
   el.roomTurns.disabled = !host || room.phase !== "lobby";
 
   const maxScore = Math.max(...players.map((p) => p.score || 0), 0);
-  el.scoreboard.innerHTML = players.map((p) => {
-    const role = assignments[p.uid];
-    const tag = revealAll && role ? role.label : p.uid === room.hostUid ? "Host" : "Seated";
-    return `<div class="score-cell ${p.score === maxScore && maxScore > 0 ? "top" : ""}">
-      <div><div class="score-name">${p.name}</div><div class="score-tag">${tag}</div></div>
-      <div class="score-pts">${p.score || 0}</div></div>`;
-  }).join("");
+  el.scoreboard.innerHTML = players
+    .map((p) => {
+      const role = assignments[p.uid];
+      const tag = revealAll && role ? role.label : p.uid === room.hostUid ? "Host" : "Seated";
+      return `<div class="score-cell ${p.score === maxScore && maxScore > 0 ? "top" : ""}">
+        <div><div class="score-name">${p.name}</div><div class="score-tag">${tag}</div></div>
+        <div class="score-pts">${p.score || 0}</div></div>`;
+    })
+    .join("");
 
-  el.chitGrid.innerHTML = players.map((p) => {
-    const role = assignments[p.uid];
-    const open = revealAll || (room.phase === "peek" && p.uid === local.uid && local.peekSelf);
-    let val = "Waiting";
-    if (role) {
-      if (open) val = `${role.label} · ${role.pts}`;
-      else if (p.uid === local.uid && room.phase === "peek") val = "Tap to peek mine";
-      else val = room.peeked?.[p.uid] ? "Peeked" : "Hidden";
-    }
-    return `<button type="button" class="chit-tile ${open ? "open" : ""}" data-uid="${p.uid}">
-      <span class="chit-who">${p.name}</span><span class="chit-val">${val}</span></button>`;
-  }).join("");
+  el.chitGrid.innerHTML = players
+    .map((p) => {
+      const role = assignments[p.uid];
+      const open = revealAll || (room.phase === "peek" && p.uid === local.uid && local.peekSelf);
+      let val = "Waiting";
+      if (role) {
+        if (open) val = `${role.label} · ${role.pts}`;
+        else if (p.uid === local.uid && room.phase === "peek") val = "Tap to peek mine";
+        else val = room.peeked?.[p.uid] ? "Peeked" : "Hidden";
+      }
+      return `<button type="button" class="chit-tile ${open ? "open" : ""}" data-uid="${p.uid}">
+        <span class="chit-who">${p.name}</span><span class="chit-val">${val}</span></button>`;
+    })
+    .join("");
 
   el.chitGrid.querySelectorAll(".chit-tile").forEach((btn) => {
     btn.onclick = () => {
@@ -420,21 +471,30 @@ function renderRoom(room) {
     el.primaryActionBtn.disabled = !host;
     el.primaryActionBtn.onclick = () => {
       const resetPlayers = {};
-      players.forEach((p) => { resetPlayers[p.uid] = { ...p, score: 0 }; });
+      players.forEach((p) => {
+        resetPlayers[p.uid] = { ...p, score: 0 };
+      });
       saveRoom({ ...room, phase: "lobby", turn: 0, assignments: {}, peeked: {}, lastResult: null, players: resetPlayers });
     };
   }
 
   const history = room.history || [];
   el.turnLog.innerHTML = history.length
-    ? history.map((h) => `<li><strong>T${h.turn}</strong> · ${h.correct ? "Right" : "Wrong"} · B: ${h.badshah}, W: ${h.wazir}, C: ${h.chor}, S: ${h.sipahi}</li>`).join("")
+    ? history
+        .map(
+          (h) =>
+            `<li><strong>T${h.turn}</strong> · ${h.correct ? "Right" : "Wrong"} · B: ${h.badshah}, W: ${h.wazir}, C: ${h.chor}, S: ${h.sipahi}</li>`
+        )
+        .join("")
     : `<li class="muted-item">No turns completed yet.</li>`;
 }
 
-el.generatedCode.textContent = randomCode();
-el.regenCodeBtn.addEventListener("click", () => { el.generatedCode.textContent = randomCode(); });
-el.hostRoomBtn.addEventListener("click", hostRoom);
-el.joinRoomBtn.addEventListener("click", () => { el.joinDrawer.classList.toggle("hidden"); el.joinCodeInput.focus(); });
+el.hostRoomBtn.addEventListener("click", openHostSetup);
+el.joinRoomBtn.addEventListener("click", openJoinDrawer);
+el.regenCodeBtn.addEventListener("click", () => {
+  el.generatedCode.textContent = randomCode();
+});
+el.createRoomBtn.addEventListener("click", createAndHostRoom);
 el.confirmJoinBtn.addEventListener("click", () => joinRoom(el.joinCodeInput.value));
 el.leaveBtn.addEventListener("click", leaveRoom);
 el.submitGuessBtn.addEventListener("click", submitGuess);
