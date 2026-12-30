@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chor Sipahi</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-mark">CS</span>
+        <div>
+          <h1>CHOR SIPAHI</h1>
+          <p id="header-sub">Connecting...</p>
+        </div>
+      </div>
+      <button id="leave-btn" class="btn btn-outline hidden" type="button">Leave</button>
+    </header>
+
+    <section id="lobby-screen" class="panel lobby-panel">
+      <div class="code-box">
+        <span class="code-label">ROOM CODE</span>
+        <div class="code-row">
+          <strong id="generated-code" class="code-value">------</strong>
+          <button id="regen-code-btn" class="btn btn-outline btn-sm" type="button">New Code</button>
+        </div>
+      </div>
+
+      <div class="lobby-actions">
+        <button id="host-room-btn" class="btn btn-solid" type="button">Host Room</button>
+        <button id="join-room-btn" class="btn btn-outline" type="button">Join Room</button>
+      </div>
+
+      <div id="join-drawer" class="join-drawer hidden">
+        <input
+          id="join-code-input"
+          type="text"
+          maxlength="6"
+          placeholder="Enter 6-char code"
+          autocomplete="off"
+        />
+        <button id="confirm-join-btn" class="btn btn-solid" type="button">Enter</button>
+      </div>
+      <p id="lobby-status" class="muted"></p>
+    </section>
+
+    <section id="room-screen" class="room-stack hidden">
+      <div class="panel room-meta">
+        <div>
+          <span class="meta-label">ROOM</span>
+          <strong id="active-room-code">------</strong>
+        </div>
+        <div>
+          <span class="meta-label">SEATS</span>
+          <strong id="seat-count-label">0 / 4</strong>
+        </div>
+        <div class="turns-control">
+          <label for="room-turns">TURNS</label>
+          <input id="room-turns" type="number" min="1" max="30" value="5" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Scoreboard</h2>
+          <span id="turn-pill" class="pill">Turn 0 / 5</span>
+        </div>
+        <div id="scoreboard" class="score-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2 id="stage-title">Waiting for 4 Players</h2>
+          <span id="stage-badge" class="pill pill-invert">LOBBY</span>
+        </div>
+        <p id="stage-desc" class="muted">Wait for 4 players to join, then host deals chits.</p>
+
+        <div id="chit-grid" class="chit-grid"></div>
+
+        <div id="guess-panel" class="guess-panel hidden">
+          <div class="select-grid">
+            <label>
+              Chor
+              <select id="chor-select"></select>
+            </label>
+            <label>
+              Sipahi
+              <select id="sipahi-select"></select>
+            </label>
+          </div>
+          <button id="submit-guess-btn" class="btn btn-solid full" type="button">
+            Submit Wazir Guess
+          </button>
+        </div>
+
+        <div id="round-banner" class="round-banner hidden"></div>
+
+        <div class="action-bar">
+          <button id="primary-action-btn" class="btn btn-solid full" type="button">
+            Deal Chits
+          </button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Turn Log</h2>
+        </div>
+        <ul id="turn-log" class="log-list">
+          <li class="muted-item">No turns completed yet.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
