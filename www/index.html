@@ -1,158 +1,131 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chor Sipahi</title>
-  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#0e0e0e" />
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <div class="page">
-    <main class="shell">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chor Sipahi</title>
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./assets/cs-logo.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="app">
       <header class="header">
         <div class="brand">
           <img class="brand-logo" src="./assets/cs-logo.svg" alt="CS Logo" width="38" height="38" />
           <div>
             <h1>CHOR SIPAHI</h1>
-            <p id="header-sub">Connecting...</p>
+            <p class="status-line">
+              <span
+                id="firebase-dot"
+                class="status-dot status-dot--red"
+                aria-label="Firebase disconnected"
+                title="Firebase disconnected"
+              ></span>
+              <span id="header-sub">Connecting...</span>
+            </p>
           </div>
         </div>
         <button id="leave-btn" class="btn btn-outline hidden" type="button">Leave</button>
       </header>
 
-      <!-- Initial Screen: Name + Host Room + Join Room only -->
-      <section id="lobby-screen" class="panel lobby-panel">
-        <label class="name-field">
-          Your Name
-          <input
-            id="player-name-input"
-            type="text"
-            maxlength="16"
-            placeholder="Enter your name"
-            autocomplete="nickname"
-          />
-        </label>
-
-        <div class="lobby-actions">
-          <button id="host-room-btn" class="btn btn-solid" type="button">Host Room</button>
-          <button id="join-room-btn" class="btn btn-outline" type="button">Join Room</button>
+      <section id="lobby-view" class="card">
+        <div class="field">
+          <label for="player-name">Your Name</label>
+          <input id="player-name" type="text" maxlength="18" placeholder="Enter your name" />
         </div>
 
-        <div id="host-setup-box" class="sub-box hidden">
-          <div class="code-row">
-            <div>
-              <span class="code-label">GENERATED CODE</span>
-              <strong id="generated-code" class="code-value">------</strong>
-            </div>
-            <button id="regen-code-btn" class="btn btn-outline btn-sm" type="button">New Code</button>
-          </div>
-
-          <label class="turns-field">
-            Total Turns
-            <input id="host-turns-input" type="number" min="1" max="30" value="5" />
-          </label>
-
-          <button id="create-room-btn" class="btn btn-solid full" type="button">
-            Create &amp; Enter Room
+        <div class="tabs" role="tablist">
+          <button id="tab-host" class="tab active" type="button" role="tab" aria-selected="true">
+            Host Room
+          </button>
+          <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false">
+            Join Room
           </button>
         </div>
 
-        <div id="join-drawer" class="sub-box hidden">
-          <label class="code-field">
-            Room Code
+        <div id="host-panel" class="panel">
+          <div class="code-row">
+            <div>
+              <span class="label">Room Code</span>
+              <div id="generated-code" class="code-box">------</div>
+            </div>
+            <button id="new-code-btn" class="btn btn-outline" type="button">New Code</button>
+          </div>
+
+          <div class="field">
+            <label for="host-turns">Total Turns (1–30)</label>
+            <input id="host-turns" type="number" min="1" max="30" value="5" />
+          </div>
+
+          <button id="host-btn" class="btn btn-primary" type="button">Create &amp; Enter Room</button>
+        </div>
+
+        <div id="join-panel" class="panel hidden">
+          <div class="field">
+            <label for="join-code">Room Code</label>
             <input
-              id="join-code-input"
+              id="join-code"
               type="text"
               maxlength="6"
-              placeholder="Enter 6-char code"
+              placeholder="6-letter code"
               autocomplete="off"
+              autocapitalize="characters"
             />
-          </label>
-          <button id="confirm-join-btn" class="btn btn-solid full" type="button">Enter Room</button>
+          </div>
+          <button id="join-btn" class="btn btn-primary" type="button">Enter Room</button>
         </div>
 
-        <p id="lobby-status" class="muted"></p>
+        <p id="lobby-status" class="status-msg" role="status" aria-live="polite"></p>
       </section>
 
-      <!-- Room Screen -->
-      <section id="room-screen" class="room-stack hidden">
-        <div class="panel room-meta">
+      <section id="room-view" class="card hidden">
+        <div class="room-top">
           <div>
-            <span class="meta-label">ROOM</span>
-            <strong id="active-room-code">------</strong>
+            <span class="label">Room</span>
+            <div id="room-code-display" class="code-inline">------</div>
           </div>
-          <div>
-            <span class="meta-label">SEATS</span>
-            <strong id="seat-count-label">0 / 4</strong>
-          </div>
-          <div class="turns-control">
-            <label for="room-turns">TURNS</label>
-            <input id="room-turns" type="number" min="1" max="30" value="5" />
+          <div class="room-meta">
+            <span id="seat-count">SEATS: 0 / 4</span>
+            <span id="turn-counter">TURN 0 / 0</span>
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Scoreboard</h2>
-            <span id="turn-pill" class="pill">Turn 0 / 5</span>
-          </div>
-          <div id="scoreboard" class="score-grid"></div>
+        <div id="players-list" class="players-grid"></div>
+
+        <div id="role-card" class="role-card">
+          <div class="role-label">YOUR ROLE</div>
+          <div id="role-name" class="role-name">Waiting...</div>
+          <p id="role-hint" class="role-hint">Sit tight until all 4 players join.</p>
+          <button id="peek-btn" class="btn btn-outline hidden" type="button">Reveal My Role</button>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <h2 id="stage-title">Waiting for 4 Players</h2>
-            <span id="stage-badge" class="pill pill-invert">LOBBY</span>
-          </div>
-          <p id="stage-desc" class="muted">Wait for 4 players to join, then host deals chits.</p>
-
-          <div id="chit-grid" class="chit-grid"></div>
-
-          <div id="guess-panel" class="guess-panel hidden">
-            <div class="select-grid">
-              <label>
-                Select Chor
-                <select id="chor-select"></select>
-              </label>
-              <label>
-                Select Sipahi
-                <select id="sipahi-select"></select>
-              </label>
-            </div>
-            <button id="submit-guess-btn" class="btn btn-solid full" type="button">
-              Send Choice to Host
-            </button>
-          </div>
-
-          <div id="round-banner" class="round-banner hidden"></div>
-
-          <div class="action-bar">
-            <button id="primary-action-btn" class="btn btn-solid full" type="button">
-              Deal Chits
-            </button>
-          </div>
+        <div id="guess-panel" class="guess-panel hidden">
+          <p class="guess-title">Sipahi: Pick who you think is the Chor</p>
+          <div id="guess-buttons" class="guess-grid"></div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <h2>Turn Log</h2>
-          </div>
-          <ul id="turn-log" class="log-list">
-            <li class="muted-item">No turns completed yet.</li>
-          </ul>
+        <div id="round-banner" class="round-banner hidden"></div>
+
+        <div class="room-actions">
+          <button id="start-round-btn" class="btn btn-primary hidden" type="button">
+            Start Turn
+          </button>
+          <button id="next-round-btn" class="btn btn-primary hidden" type="button">
+            Next Turn
+          </button>
+        </div>
+
+        <div class="history-box">
+          <div class="history-title">Turn History</div>
+          <ul id="history-list" class="history-list"></ul>
         </div>
       </section>
     </main>
 
-    <footer class="footer">made with 💚 by naiem</footer>
-  </div>
-
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="./app.js"></script>
-</body>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <script src="./app.js"></script>
+  </body>
 </html>
