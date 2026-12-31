@@ -1,0 +1,8 @@
+{
+  "appId": "com.naiem.chorsipahi",
+  "appName": "Chor Sipahi",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
