@@ -29,98 +29,123 @@
         <button id="leave-btn" class="btn btn-outline hidden" type="button">Leave</button>
       </header>
 
-      <section id="lobby-view" class="card">
-        <div class="field">
-          <label for="player-name">Your Name</label>
-          <input id="player-name" type="text" maxlength="18" placeholder="Enter your name" />
-        </div>
+      <div class="stage-wrap">
+        <section id="lobby-view" class="card">
+          <div class="field">
+            <label for="player-name">Your Name</label>
+            <input id="player-name" type="text" maxlength="18" placeholder="Enter your name" />
+          </div>
 
-        <div class="tabs" role="tablist">
-          <button id="tab-host" class="tab active" type="button" role="tab" aria-selected="true">
-            Host Room
-          </button>
-          <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false">
-            Join Room
-          </button>
-        </div>
+          <div class="tabs" role="tablist">
+            <button id="tab-host" class="tab" type="button" role="tab" aria-selected="false">
+              Host Room
+            </button>
+            <button id="tab-join" class="tab" type="button" role="tab" aria-selected="false">
+              Join Room
+            </button>
+          </div>
 
-        <div id="host-panel" class="panel">
-          <div class="code-row">
-            <div>
-              <span class="label">Room Code</span>
-              <div id="generated-code" class="code-box">------</div>
+          <div id="host-panel" class="panel hidden">
+            <div class="code-row">
+              <div>
+                <span class="label">Room Code</span>
+                <div id="generated-code" class="code-box">------</div>
+              </div>
+              <button id="new-code-btn" class="btn btn-outline" type="button">New Code</button>
             </div>
-            <button id="new-code-btn" class="btn btn-outline" type="button">New Code</button>
+
+            <div class="field">
+              <label for="host-turns">Total Turns (1–30)</label>
+              <input id="host-turns" type="number" min="1" max="30" value="10" />
+            </div>
+
+            <button id="host-btn" class="btn btn-primary" type="button">Create &amp; Enter Room</button>
           </div>
 
-          <div class="field">
-            <label for="host-turns">Total Turns (1–30)</label>
-            <input id="host-turns" type="number" min="1" max="30" value="5" />
+          <div id="join-panel" class="panel hidden">
+            <div class="field">
+              <label for="join-code">Room Code</label>
+              <input
+                id="join-code"
+                type="text"
+                maxlength="6"
+                placeholder="6-letter code"
+                autocomplete="off"
+                autocapitalize="characters"
+              />
+            </div>
+            <button id="join-btn" class="btn btn-primary" type="button">Enter Room</button>
           </div>
 
-          <button id="host-btn" class="btn btn-primary" type="button">Create &amp; Enter Room</button>
-        </div>
+          <p id="lobby-status" class="status-msg" role="status" aria-live="polite"></p>
+          <p class="credit-footer">made with 💚 by naiem</p>
+        </section>
 
-        <div id="join-panel" class="panel hidden">
-          <div class="field">
-            <label for="join-code">Room Code</label>
-            <input
-              id="join-code"
-              type="text"
-              maxlength="6"
-              placeholder="6-letter code"
-              autocomplete="off"
-              autocapitalize="characters"
-            />
+        <section id="room-view" class="card hidden">
+          <div class="room-top">
+            <div>
+              <span class="label">Room</span>
+              <div id="room-code-display" class="code-inline">------</div>
+            </div>
+            <div class="room-meta">
+              <span id="seat-count">SEATS: 0 / 4</span>
+              <span id="turn-counter">TURN 0 / 0</span>
+            </div>
           </div>
-          <button id="join-btn" class="btn btn-primary" type="button">Enter Room</button>
-        </div>
 
-        <p id="lobby-status" class="status-msg" role="status" aria-live="polite"></p>
-      </section>
+          <div id="players-list" class="players-grid"></div>
 
-      <section id="room-view" class="card hidden">
-        <div class="room-top">
-          <div>
-            <span class="label">Room</span>
-            <div id="room-code-display" class="code-inline">------</div>
+          <div class="chit-stage">
+            <div class="chit-stage-header">
+              <span id="stage-label" class="label">Chit Tray</span>
+              <span id="stage-status" class="stage-status">Waiting for 4 players</span>
+            </div>
+            <div id="chit-tray" class="chit-tray">
+              <div class="chit" data-chit="0"><span>CHIT 1</span></div>
+              <div class="chit" data-chit="1"><span>CHIT 2</span></div>
+              <div class="chit" data-chit="2"><span>CHIT 3</span></div>
+              <div class="chit" data-chit="3"><span>CHIT 4</span></div>
+            </div>
           </div>
-          <div class="room-meta">
-            <span id="seat-count">SEATS: 0 / 4</span>
-            <span id="turn-counter">TURN 0 / 0</span>
+
+          <div id="role-card" class="role-card">
+            <div class="role-label">YOUR CHIT</div>
+            <div id="role-name" class="role-name">Not Drawn</div>
+            <p id="role-hint" class="role-hint">Host drops and draws the chits to begin.</p>
+            <div class="role-actions">
+              <button id="peek-btn" class="btn btn-outline hidden" type="button">Peek My Chit</button>
+              <button id="call-wazir-btn" class="btn btn-primary hidden" type="button">
+                Badshah: Ask for Wazir
+              </button>
+              <button id="raise-hand-btn" class="btn btn-primary hidden" type="button">
+                Raise Hand (I am Wazir)
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div id="players-list" class="players-grid"></div>
+          <div id="guess-panel" class="guess-panel hidden">
+            <p id="guess-title" class="guess-title">Wazir: Pick the Chor from the two remaining chits</p>
+            <div id="guess-buttons" class="guess-grid"></div>
+          </div>
 
-        <div id="role-card" class="role-card">
-          <div class="role-label">YOUR ROLE</div>
-          <div id="role-name" class="role-name">Waiting...</div>
-          <p id="role-hint" class="role-hint">Sit tight until all 4 players join.</p>
-          <button id="peek-btn" class="btn btn-outline hidden" type="button">Reveal My Role</button>
-        </div>
+          <div id="round-banner" class="round-banner hidden"></div>
 
-        <div id="guess-panel" class="guess-panel hidden">
-          <p class="guess-title">Sipahi: Pick who you think is the Chor</p>
-          <div id="guess-buttons" class="guess-grid"></div>
-        </div>
+          <div class="room-actions">
+            <button id="start-round-btn" class="btn btn-primary hidden" type="button">
+              Drop &amp; Draw Chits
+            </button>
+            <button id="next-round-btn" class="btn btn-primary hidden" type="button">
+              Next Turn
+            </button>
+          </div>
 
-        <div id="round-banner" class="round-banner hidden"></div>
-
-        <div class="room-actions">
-          <button id="start-round-btn" class="btn btn-primary hidden" type="button">
-            Start Turn
-          </button>
-          <button id="next-round-btn" class="btn btn-primary hidden" type="button">
-            Next Turn
-          </button>
-        </div>
-
-        <div class="history-box">
-          <div class="history-title">Turn History</div>
-          <ul id="history-list" class="history-list"></ul>
-        </div>
-      </section>
+          <div class="history-box">
+            <div class="history-title">Turn History</div>
+            <ul id="history-list" class="history-list"></ul>
+          </div>
+          <p class="credit-footer">made with 💚 by naiem</p>
+        </section>
+      </div>
     </main>
 
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>

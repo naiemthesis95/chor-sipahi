@@ -43,10 +43,16 @@ const el = {
   seatCount: document.getElementById("seat-count"),
   turnCounter: document.getElementById("turn-counter"),
   playersList: document.getElementById("players-list"),
+  stageLabel: document.getElementById("stage-label"),
+  stageStatus: document.getElementById("stage-status"),
+  chitTray: document.getElementById("chit-tray"),
   roleName: document.getElementById("role-name"),
   roleHint: document.getElementById("role-hint"),
   peekBtn: document.getElementById("peek-btn"),
+  callWazirBtn: document.getElementById("call-wazir-btn"),
+  raiseHandBtn: document.getElementById("raise-hand-btn"),
   guessPanel: document.getElementById("guess-panel"),
+  guessTitle: document.getElementById("guess-title"),
   guessButtons: document.getElementById("guess-buttons"),
   roundBanner: document.getElementById("round-banner"),
   startRoundBtn: document.getElementById("start-round-btn"),
@@ -66,10 +72,9 @@ let activeRoomCode = null;
 let activeRoomRef = null;
 let activeRoomData = null;
 let roleRevealed = false;
+let lastAnimatedDrawId = null;
 
-const local = {
-  uid: null
-};
+const local = { uid: null };
 
 function setLobbyStatus(msg) {
   el.lobbyStatus.textContent = msg || "";
@@ -111,11 +116,27 @@ function generateRoomCode() {
 }
 
 function getPlayerName(fallback) {
-  const raw = (el.playerName.value || "").trim();
-  return raw || fallback;
+  return (el.playerName.value || "").trim() || fallback;
+}
+
+function clearLobbySelection() {
+  el.tabHost.classList.remove("active");
+  el.tabJoin.classList.remove("active");
+  el.tabHost.setAttribute("aria-selected", "false");
+  el.tabJoin.setAttribute("aria-selected", "false");
+  el.hostPanel.classList.add("hidden");
+  el.joinPanel.classList.add("hidden");
 }
 
 function setTab(mode) {
+  const enteredName = (el.playerName.value || "").trim();
+  if (!enteredName) {
+    clearLobbySelection();
+    setLobbyStatus("Please enter your name first.");
+    el.playerName.focus();
+    return;
+  }
+
   const isHost = mode === "host";
   el.tabHost.classList.toggle("active", isHost);
   el.tabJoin.classList.toggle("active", !isHost);
@@ -208,9 +229,17 @@ function initFirebaseLobby() {
 }
 
 async function createAndHostRoom() {
+  const enteredName = (el.playerName.value || "").trim();
+  if (!enteredName) {
+    clearLobbySelection();
+    setLobbyStatus("Please enter your name first.");
+    el.playerName.focus();
+    return;
+  }
+
   const name = getPlayerName("Host");
   const code = el.generatedCode.textContent.trim();
-  const totalTurns = Math.max(1, Math.min(30, Number(el.hostTurns.value) || 5));
+  const totalTurns = Math.max(1, Math.min(30, Number(el.hostTurns.value) || 10));
 
   if (!onlineReady || !db || !local.uid) {
     setLobbyStatus("Not connected to Firebase. Check Anonymous Auth & connection.");
@@ -229,9 +258,11 @@ async function createAndHostRoom() {
       hostUid: local.uid,
       totalTurns,
       turn: 0,
-      phase: "lobby",
+      drawId: null,
+      phase: "lobby", // lobby -> peeking -> wazir_called -> guessing -> resolved -> finished
       assignments: {},
-      pendingGuess: null,
+      peeked: {},
+      wazirHandRaised: false,
       lastResult: null,
       history: [],
       players: {
@@ -247,6 +278,14 @@ async function createAndHostRoom() {
 }
 
 async function joinRoom(rawCode) {
+  const enteredName = (el.playerName.value || "").trim();
+  if (!enteredName) {
+    clearLobbySelection();
+    setLobbyStatus("Please enter your name first.");
+    el.playerName.focus();
+    return;
+  }
+
   const code = (rawCode || "").trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) {
     setLobbyStatus("Enter a valid 6-character room code.");
@@ -293,6 +332,7 @@ function attachRoom(code, ref, initialData) {
   activeRoomRef = ref;
   activeRoomData = initialData;
   roleRevealed = false;
+  lastAnimatedDrawId = null;
   showView("room");
   renderRoom();
 
@@ -315,6 +355,7 @@ function detachRoom() {
   activeRoomRef = null;
   activeRoomData = null;
   roleRevealed = false;
+  lastAnimatedDrawId = null;
 }
 
 async function leaveRoom() {
@@ -322,6 +363,7 @@ async function leaveRoom() {
   const uid = local.uid;
   detachRoom();
   showView("lobby");
+  clearLobbySelection();
   el.generatedCode.textContent = generateRoomCode();
   if (ref && uid && onlineReady) {
     try {
@@ -332,7 +374,7 @@ async function leaveRoom() {
   }
 }
 
-async function startTurn() {
+async function dropAndDrawChits() {
   if (!activeRoomRef || !activeRoomData || activeRoomData.hostUid !== local.uid) return;
   const entries = Object.entries(activeRoomData.players || {}).sort(
     (a, b) => (a[1].seat ?? 0) - (b[1].seat ?? 0)
@@ -346,47 +388,76 @@ async function startTurn() {
   });
 
   const nextTurn = (activeRoomData.turn || 0) + 1;
+  const drawId = `${nextTurn}-${Date.now()}`;
   roleRevealed = false;
 
   await activeRoomRef.update({
     turn: nextTurn,
-    phase: "guessing",
+    drawId,
+    phase: "peeking",
     assignments,
-    pendingGuess: null,
+    peeked: {},
+    wazirHandRaised: false,
     lastResult: null
   });
 }
 
-async function submitGuess(targetUid) {
+async function peekMyChit() {
+  if (!activeRoomRef || !activeRoomData) return;
+  roleRevealed = true;
+  await activeRoomRef.child(`peeked/${local.uid}`).set(true);
+  renderRoom();
+}
+
+async function badshahCallWazir() {
+  if (!activeRoomRef || !activeRoomData) return;
+  if (activeRoomData.assignments?.[local.uid] !== "Badshah") return;
+  await activeRoomRef.update({
+    phase: "wazir_called",
+    wazirHandRaised: false
+  });
+}
+
+async function wazirRaiseHand() {
+  if (!activeRoomRef || !activeRoomData) return;
+  if (activeRoomData.assignments?.[local.uid] !== "Wazir") return;
+  await activeRoomRef.update({
+    phase: "guessing",
+    wazirHandRaised: true
+  });
+}
+
+async function submitWazirGuess(targetUid) {
   if (!activeRoomRef || !activeRoomData || activeRoomData.phase !== "guessing") return;
   const assignments = activeRoomData.assignments || {};
-  if (assignments[local.uid] !== "Sipahi") return;
+  if (assignments[local.uid] !== "Wazir") return;
 
   const players = activeRoomData.players || {};
   const chorUid = Object.keys(assignments).find((uid) => assignments[uid] === "Chor");
+  const sipahiUid = Object.keys(assignments).find((uid) => assignments[uid] === "Sipahi");
   const correct = targetUid === chorUid;
 
   const updatedPlayers = { ...players };
   Object.entries(assignments).forEach(([uid, role]) => {
     const currentScore = updatedPlayers[uid]?.score ?? 0;
     let delta = ROLE_POINTS[role] ?? 0;
-    if (role === "Sipahi" && !correct) delta = 0;
-    if (role === "Chor" && !correct) delta = 500;
+    if (role === "Wazir" && !correct) delta = 0;
+    if (role === "Chor" && !correct) delta = 800;
     updatedPlayers[uid] = {
       ...updatedPlayers[uid],
       score: currentScore + delta
     };
   });
 
+  const pickedName = players[targetUid]?.name || "Player";
+  const chorName = players[chorUid]?.name || "Player";
+  const sipahiName = players[sipahiUid]?.name || "Player";
   const summary = correct
-    ? `${players[targetUid]?.name || "Player"} was the Chor! Sipahi wins.`
-    : `Wrong guess! ${players[chorUid]?.name || "Player"} was the Chor.`;
+    ? `Wazir caught ${pickedName} as Chor! (${sipahiName} was Sipahi)`
+    : `Wazir picked ${pickedName}, but ${chorName} was the Chor! (${sipahiName} was Sipahi)`;
 
   const history = Array.isArray(activeRoomData.history) ? [...activeRoomData.history] : [];
-  history.unshift({
-    turn: activeRoomData.turn,
-    summary
-  });
+  history.unshift({ turn: activeRoomData.turn, summary });
 
   await activeRoomRef.update({
     phase: "resolved",
@@ -398,11 +469,36 @@ async function submitGuess(targetUid) {
 
 async function nextTurn() {
   if (!activeRoomRef || !activeRoomData || activeRoomData.hostUid !== local.uid) return;
-  if ((activeRoomData.turn || 0) >= (activeRoomData.totalTurns || 5)) {
+  if ((activeRoomData.turn || 0) >= (activeRoomData.totalTurns || 10)) {
     await activeRoomRef.update({ phase: "finished" });
     return;
   }
-  await startTurn();
+  await dropAndDrawChits();
+}
+
+function animateChitDrop(drawId, peekedMap) {
+  const chits = Array.from(el.chitTray.querySelectorAll(".chit"));
+  const shouldAnimate = drawId && drawId !== lastAnimatedDrawId;
+  if (shouldAnimate) {
+    lastAnimatedDrawId = drawId;
+  }
+
+  const peekedUids = Object.keys(peekedMap || {});
+  chits.forEach((chit, idx) => {
+    chit.classList.remove("dropping");
+    if (drawId) {
+      chit.classList.add("dropped");
+    } else {
+      chit.classList.remove("dropped");
+    }
+    chit.classList.toggle("picked", idx < peekedUids.length);
+
+    if (shouldAnimate) {
+      void chit.offsetWidth;
+      chit.style.animationDelay = `${idx * 110}ms`;
+      chit.classList.add("dropping");
+    }
+  });
 }
 
 function renderRoom() {
@@ -413,51 +509,100 @@ function renderRoom() {
   const entries = Object.entries(players).sort((a, b) => (a[1].seat ?? 0) - (b[1].seat ?? 0));
   const isHost = room.hostUid === local.uid;
   const assignments = room.assignments || {};
+  const peeked = room.peeked || {};
   const myRole = assignments[local.uid];
+  const isBadshah = myRole === "Badshah";
+  const isWazir = myRole === "Wazir";
+  const isResolved = room.phase === "resolved" || room.phase === "finished";
 
   el.roomCodeDisplay.textContent = activeRoomCode || "------";
   el.seatCount.textContent = `SEATS: ${entries.length} / 4`;
-  el.turnCounter.textContent = `TURN ${room.turn || 0} / ${room.totalTurns || 5}`;
+  el.turnCounter.textContent = `TURN ${room.turn || 0} / ${room.totalTurns || 10}`;
 
   el.playersList.innerHTML = entries
     .map(([uid, p]) => {
       const tag = uid === room.hostUid ? "Host" : `Seat ${(p.seat ?? 0) + 1}`;
-      const revealedRole = room.phase === "resolved" || room.phase === "finished" ? assignments[uid] : null;
+      const handBadge =
+        assignments[uid] === "Wazir" && room.wazirHandRaised
+          ? `<div class="hand-badge">Hand Raised ✋</div>`
+          : "";
+      const revealedRole = isResolved ? assignments[uid] : null;
       return `
         <div class="player-slot">
           <div class="player-name">${escapeHtml(p.name || "Player")}</div>
           <div class="player-meta">${tag} · ${p.score ?? 0} pts${revealedRole ? ` · ${revealedRole}` : ""}</div>
+          ${handBadge}
         </div>
       `;
     })
     .join("");
 
-  if (!myRole) {
-    el.roleName.textContent = "Waiting...";
-    el.roleHint.textContent =
-      entries.length < 4
-        ? "Waiting for 4 players to join."
-        : "Host can start the first turn.";
-    el.peekBtn.classList.add("hidden");
-  } else if (!roleRevealed) {
-    el.roleName.textContent = "Hidden";
-    el.roleHint.textContent = "Tap below to privately reveal your role.";
-    el.peekBtn.classList.remove("hidden");
+  animateChitDrop(room.drawId, peeked);
+
+  if (room.phase === "lobby") {
+    el.stageLabel.textContent = "Chit Tray";
+    el.stageStatus.textContent =
+      entries.length === 4 ? "Host can drop & draw chits" : "Waiting for 4 players";
+  } else if (room.phase === "peeking") {
+    el.stageLabel.textContent = "Chits Drawn";
+    el.stageStatus.textContent = `${Object.keys(peeked).length} / 4 peeked`;
+  } else if (room.phase === "wazir_called") {
+    el.stageLabel.textContent = "Badshah Called Wazir";
+    el.stageStatus.textContent = "Wazir, raise your hand";
+  } else if (room.phase === "guessing") {
+    el.stageLabel.textContent = "Wazir's Choice";
+    el.stageStatus.textContent = "Pick the Chor from the remaining two";
+  } else if (room.phase === "resolved") {
+    el.stageLabel.textContent = "Turn Complete";
+    el.stageStatus.textContent = "Roles revealed";
   } else {
-    el.roleName.textContent = myRole;
-    el.roleHint.textContent =
-      myRole === "Sipahi"
-        ? "Find the Chor below."
-        : myRole === "Chor"
-        ? "Stay hidden from the Sipahi."
-        : "Wait for the Sipahi's guess.";
-    el.peekBtn.classList.add("hidden");
+    el.stageLabel.textContent = "Match Complete";
+    el.stageStatus.textContent = "Final scores";
   }
 
-  const showGuess = room.phase === "guessing" && myRole === "Sipahi";
+  // Private role card: Chor and Sipahi values are only shown to their respective owners until resolved
+  if (!room.drawId || !myRole) {
+    el.roleName.textContent = "Not Drawn";
+    el.roleHint.textContent = isHost
+      ? "Tap Drop & Draw Chits below to start the turn."
+      : "Waiting for the host to drop and draw chits.";
+    el.peekBtn.classList.add("hidden");
+    el.callWazirBtn.classList.add("hidden");
+    el.raiseHandBtn.classList.add("hidden");
+  } else if (!roleRevealed && !isResolved) {
+    el.roleName.textContent = "Folded Chit";
+    el.roleHint.textContent = "Tap Peek My Chit to see your role privately.";
+    el.peekBtn.classList.remove("hidden");
+    el.callWazirBtn.classList.add("hidden");
+    el.raiseHandBtn.classList.add("hidden");
+  } else {
+    el.roleName.textContent = myRole;
+    if (myRole === "Badshah") {
+      el.roleHint.textContent = "Ask for the Wazir when everyone has peeked.";
+    } else if (myRole === "Wazir") {
+      el.roleHint.textContent =
+        room.phase === "wazir_called"
+          ? "Badshah called for you—raise your hand!"
+          : "Wait for the Badshah to ask for the Wazir.";
+    } else if (myRole === "Chor") {
+      el.roleHint.textContent = "Only you know you are the Chor. Stay hidden from the Wazir.";
+    } else {
+      el.roleHint.textContent = "Only you know you are the Sipahi. Wait for the Wazir's guess.";
+    }
+    el.peekBtn.classList.add("hidden");
+    el.callWazirBtn.classList.toggle("hidden", !(isBadshah && room.phase === "peeking"));
+    el.raiseHandBtn.classList.toggle("hidden", !(isWazir && room.phase === "wazir_called"));
+  }
+
+  // Wazir guesses between the remaining two players (Badshah is excluded; Chor/Sipahi identities stay hidden)
+  const showGuess = room.phase === "guessing" && isWazir;
   el.guessPanel.classList.toggle("hidden", !showGuess);
   if (showGuess) {
-    const candidates = entries.filter(([uid, roleUid]) => uid !== local.uid && assignments[uid] !== "Badshah");
+    const candidates = entries.filter(
+      ([uid]) => uid !== local.uid && assignments[uid] !== "Badshah"
+    );
+    el.guessTitle.textContent =
+      "Badshah says: Pick the Chor from the remaining two players";
     el.guessButtons.innerHTML = candidates
       .map(
         ([uid, p]) =>
@@ -465,13 +610,13 @@ function renderRoom() {
       )
       .join("");
     el.guessButtons.querySelectorAll("button[data-guess-uid]").forEach((btn) => {
-      btn.addEventListener("click", () => submitGuess(btn.dataset.guessUid));
+      btn.addEventListener("click", () => submitWazirGuess(btn.dataset.guessUid));
     });
   }
 
   if (room.phase === "finished") {
     const leader = [...entries].sort((a, b) => (b[1].score ?? 0) - (a[1].score ?? 0))[0];
-    el.roundBanner.textContent = `Game over! Winner: ${leader?.[1]?.name || "Player"} (${leader?.[1]?.score ?? 0} pts).`;
+    el.roundBanner.textContent = `Match over! Winner: ${leader?.[1]?.name || "Player"} (${leader?.[1]?.score ?? 0} pts).`;
     el.roundBanner.classList.remove("hidden");
   } else if (room.lastResult) {
     el.roundBanner.textContent = room.lastResult;
@@ -480,9 +625,10 @@ function renderRoom() {
     el.roundBanner.classList.add("hidden");
   }
 
-  const canStart = isHost && entries.length === 4 && (room.phase === "lobby" || room.phase === "finished");
+  const canDrop =
+    isHost && entries.length === 4 && (room.phase === "lobby" || room.phase === "finished");
   const canNext = isHost && room.phase === "resolved";
-  el.startRoundBtn.classList.toggle("hidden", !canStart);
+  el.startRoundBtn.classList.toggle("hidden", !canDrop);
   el.nextRoundBtn.classList.toggle("hidden", !canNext);
 
   const history = Array.isArray(room.history) ? room.history : [];
@@ -499,6 +645,13 @@ function escapeHtml(str) {
     .replaceAll('"', "&quot;");
 }
 
+el.playerName.addEventListener("input", () => {
+  if (!(el.playerName.value || "").trim()) {
+    clearLobbySelection();
+  } else if (el.lobbyStatus.textContent === "Please enter your name first.") {
+    setLobbyStatus("");
+  }
+});
 el.tabHost.addEventListener("click", () => setTab("host"));
 el.tabJoin.addEventListener("click", () => setTab("join"));
 el.newCodeBtn.addEventListener("click", () => {
@@ -508,12 +661,12 @@ el.newCodeBtn.addEventListener("click", () => {
 el.hostBtn.addEventListener("click", createAndHostRoom);
 el.joinBtn.addEventListener("click", () => joinRoom(el.joinCode.value));
 el.leaveBtn.addEventListener("click", leaveRoom);
-el.peekBtn.addEventListener("click", () => {
-  roleRevealed = true;
-  renderRoom();
-});
-el.startRoundBtn.addEventListener("click", startTurn);
+el.peekBtn.addEventListener("click", peekMyChit);
+el.callWazirBtn.addEventListener("click", badshahCallWazir);
+el.raiseHandBtn.addEventListener("click", wazirRaiseHand);
+el.startRoundBtn.addEventListener("click", dropAndDrawChits);
 el.nextRoundBtn.addEventListener("click", nextTurn);
 
 el.generatedCode.textContent = generateRoomCode();
+clearLobbySelection();
 initFirebaseLobby();

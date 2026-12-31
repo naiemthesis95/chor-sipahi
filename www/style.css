@@ -18,15 +18,19 @@ html,
 body {
   margin: 0;
   padding: 0;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 .app {
+  min-height: 100dvh;
   max-width: 520px;
   margin: 0 auto;
   padding: 18px 14px 36px;
+  display: flex;
+  flex-direction: column;
 }
 
 .header {
@@ -35,6 +39,17 @@ body {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+  flex: 0 0 auto;
+}
+
+.stage-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage-wrap:has(#lobby-view:not(.hidden)) {
+  justify-content: center;
 }
 
 .brand {
@@ -83,6 +98,7 @@ body {
 }
 
 .card {
+  width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -167,7 +183,7 @@ input {
   padding: 11px 14px;
   border-radius: 10px;
   border: 1px solid var(--accent);
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -232,6 +248,92 @@ input {
   color: var(--muted);
 }
 
+.hand-badge {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.chit-stage {
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: var(--bg);
+}
+
+.chit-stage-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.stage-status {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.chit-tray {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  min-height: 76px;
+}
+
+.chit {
+  height: 72px;
+  border-radius: 10px;
+  border: 1px solid var(--ink);
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  transform: translateY(-48px) rotate(-8deg);
+  opacity: 0;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+}
+
+.chit.dropped {
+  transform: translateY(0) rotate(0deg);
+  opacity: 1;
+}
+
+.chit.picked {
+  background: var(--ink);
+  color: #ffffff;
+  transform: translateY(-6px) scale(0.97);
+}
+
+.chit.dropping {
+  animation: chitDrop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes chitDrop {
+  0% {
+    transform: translateY(-64px) rotate(-14deg);
+    opacity: 0;
+  }
+  65% {
+    transform: translateY(6px) rotate(3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+}
+
 .role-card {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -249,14 +351,21 @@ input {
 
 .role-name {
   margin-top: 4px;
-  font-size: 1.4rem;
+  font-size: 1.35rem;
   font-weight: 800;
 }
 
 .role-hint {
-  margin: 6px 0 10px;
+  margin: 6px 0 12px;
   font-size: 0.86rem;
   color: var(--muted);
+}
+
+.role-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .guess-panel {
@@ -271,7 +380,7 @@ input {
 
 .guess-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
@@ -317,6 +426,15 @@ input {
   flex-direction: column;
   gap: 6px;
   font-size: 0.84rem;
+}
+
+.credit-footer {
+  margin: 18px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .hidden {
