@@ -1,3 +1,4 @@
+//@ts-nocheck
 if (typeof document === "undefined") {
   throw new Error("Open index.html to run Chor Sipahi — app.js cannot run standalone.");
 }

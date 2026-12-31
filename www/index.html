@@ -4,32 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Chor Sipahi</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0e0e0e" />
   <link rel="stylesheet" href="./style.css" />
-  <style>
-  .page {
-    justify-content: flex-start;
-  }
-  .header {
-    width: 100%;
-    max-width: 520px;
-  }
-  .page:has(#lobby-screen:not(.hidden)) .shell {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-  }
-  .page:has(#lobby-screen:not(.hidden)) #lobby-screen {
-    margin: auto 0;
-    width: 100%;
-  }
-</style>
 </head>
 <body>
   <div class="page">
     <main class="shell">
       <header class="header">
         <div class="brand">
-          <span class="brand-mark">CS</span>
+          <img class="brand-logo" src="./assets/cs-logo.svg" alt="CS Logo" width="38" height="38" />
           <div>
             <h1>CHOR SIPAHI</h1>
             <p id="header-sub">Connecting...</p>
