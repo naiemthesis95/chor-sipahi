@@ -36,25 +36,34 @@ jobs:
 
       - name: Render CS logo into Android mipmap icons
         run: |
+          set -e
           sudo apt-get update && sudo apt-get install -y librsvg2-bin
-          RES="android/app/src/main/res"
           SRC="www/assets/cs-logo.svg"
-          rm -f "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          test -f "$SRC"
+
+          RES="android/app/src/main/res"
+          rm -rf "$RES"/mipmap-anydpi*
+          find "$RES" -name "ic_launcher*.png" -delete 2>/dev/null || true
+
+          mkdir -p "$RES"/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}
           rsvg-convert -w 48 -h 48 "$SRC" -o "$RES/mipmap-mdpi/ic_launcher.png"
           rsvg-convert -w 72 -h 72 "$SRC" -o "$RES/mipmap-hdpi/ic_launcher.png"
           rsvg-convert -w 96 -h 96 "$SRC" -o "$RES/mipmap-xhdpi/ic_launcher.png"
           rsvg-convert -w 144 -h 144 "$SRC" -o "$RES/mipmap-xxhdpi/ic_launcher.png"
           rsvg-convert -w 192 -h 192 "$SRC" -o "$RES/mipmap-xxxhdpi/ic_launcher.png"
+
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             cp "$RES/mipmap-$d/ic_launcher.png" "$RES/mipmap-$d/ic_launcher_round.png"
             cp "$RES/mipmap-$d/ic_launcher.png" "$RES/mipmap-$d/ic_launcher_foreground.png"
           done
 
+          ls -lh "$RES"/mipmap-*/ic_launcher*.png
+
       - name: Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --rerun-tasks assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
